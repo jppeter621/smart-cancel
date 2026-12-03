@@ -46,12 +46,14 @@ function OrderStatusBlock() {
 
   const [loading, setLoading] = useState(true);
   const [eligibility, setEligibility] = useState(null);
+  const [isEditorSample, setIsEditorSample] = useState(false);
   const [error, setError] = useState('');
 
   const loadEligibility = useCallback(async () => {
     if (!order?.id) {
       if (editor) {
         setEligibility(buildEditorSampleOrder(order));
+        setIsEditorSample(true);
       }
       setLoading(false);
       return;
@@ -65,9 +67,11 @@ function OrderStatusBlock() {
         `/api/customer-account/eligibility?order_id=${encodeURIComponent(order.id)}`
       );
       setEligibility(data);
+      setIsEditorSample(false);
     } catch (err) {
       if (editor) {
         setEligibility(buildEditorSampleOrder(order));
+        setIsEditorSample(true);
       } else {
         setError(err?.message || 'Unable to verify order self-service eligibility.');
       }
@@ -95,7 +99,7 @@ function OrderStatusBlock() {
         <OrderSelfServePanel
           orderData={eligibility}
           sessionTokenApi={sessionToken}
-          isPreview={Boolean(editor) && (!order?.id || eligibility.orderId === 'preview')}
+          isPreview={Boolean(editor) && isEditorSample}
           onOrderUpdated={loadEligibility}
         />
       ) : (
