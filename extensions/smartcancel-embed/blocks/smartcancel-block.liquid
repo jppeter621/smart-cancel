@@ -149,6 +149,105 @@
   </div>
 {% endif %}
 
+<!-- Cancel Confirmation Modal -->
+<div id="smartcancel-cancel-modal" class="smartcancel-modal-overlay">
+  <div class="smartcancel-modal">
+    <div class="smartcancel-modal-header">
+      <h3 id="smartcancel-cancel-modal-title" style="margin: 0; font-size: 18px;">Cancel Order {% if target_order %}{{ target_order.name }}{% else %}#1001 (Sample){% endif %}</h3>
+      <button type="button" class="smartcancel-modal-close" onclick="closeSmartCancelModal()">&times;</button>
+    </div>
+
+    <div id="smartcancel-retention-banner" class="smartcancel-retention-banner" style="display: none;">
+      <strong>Wait! Would you like to keep your order?</strong>
+      <p style="margin: 6px 0 0; font-size: 13px;">Use this exclusive discount code on your next purchase:</p>
+      <span id="smartcancel-retention-code" class="smartcancel-discount-pill">KEEP10</span>
+    </div>
+
+    <div class="smartcancel-form-group">
+      <label class="smartcancel-label" for="smartcancel-reason-select">Please tell us why you are cancelling:</label>
+      <select id="smartcancel-reason-select" class="smartcancel-select">
+        <option value="Ordered by mistake">Ordered by mistake</option>
+        <option value="Changed my mind">Changed my mind</option>
+        <option value="Shipping time is too long">Shipping time is too long</option>
+        <option value="Found a better price">Found a better price</option>
+        <option value="Wrong shipping address">Wrong shipping address</option>
+        <option value="Other">Other</option>
+      </select>
+    </div>
+
+    <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px;">
+      <button type="button" class="smartcancel-btn" onclick="closeSmartCancelModal()">Keep My Order</button>
+      <button
+        type="button"
+        id="smartcancel-confirm-cancel-btn"
+        class="smartcancel-btn smartcancel-btn-danger"
+        onclick="confirmCancellation()"
+      >
+        Confirm Cancellation
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Address Edit Modal -->
+<div id="smartcancel-address-modal" class="smartcancel-modal-overlay">
+  <div class="smartcancel-modal">
+    <div class="smartcancel-modal-header">
+      <h3 style="margin: 0; font-size: 18px;">Edit Shipping Address</h3>
+      <button type="button" class="smartcancel-modal-close" onclick="closeSmartAddressModal()">&times;</button>
+    </div>
+
+    <div class="smartcancel-form-group">
+      <label class="smartcancel-label">Full Name</label>
+      <input type="text" id="smartcancel-addr-name" class="smartcancel-input" placeholder="e.g. John Doe" value="{% if request.design_mode %}John Doe{% endif %}">
+    </div>
+
+    <div class="smartcancel-form-group">
+      <label class="smartcancel-label">Street Address</label>
+      <input type="text" id="smartcancel-addr-1" class="smartcancel-input" placeholder="123 Main St" value="{% if request.design_mode %}123 Market St{% endif %}">
+    </div>
+
+    <div class="smartcancel-form-group">
+      <label class="smartcancel-label">Apartment, suite, etc. (optional)</label>
+      <input type="text" id="smartcancel-addr-2" class="smartcancel-input" placeholder="Apt 4B" value="{% if request.design_mode %}Suite 200{% endif %}">
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+      <div class="smartcancel-form-group">
+        <label class="smartcancel-label">City</label>
+        <input type="text" id="smartcancel-addr-city" class="smartcancel-input" placeholder="City" value="{% if request.design_mode %}San Francisco{% endif %}">
+      </div>
+      <div class="smartcancel-form-group">
+        <label class="smartcancel-label">State / Province</label>
+        <input type="text" id="smartcancel-addr-province" class="smartcancel-input" placeholder="State / Province" value="{% if request.design_mode %}CA{% endif %}">
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+      <div class="smartcancel-form-group">
+        <label class="smartcancel-label">Postal / ZIP Code</label>
+        <input type="text" id="smartcancel-addr-zip" class="smartcancel-input" placeholder="10001" value="{% if request.design_mode %}94105{% endif %}">
+      </div>
+      <div class="smartcancel-form-group">
+        <label class="smartcancel-label">Country</label>
+        <input type="text" id="smartcancel-addr-country" class="smartcancel-input" placeholder="United States" value="{% if request.design_mode %}United States{% endif %}">
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px;">
+      <button type="button" class="smartcancel-btn" onclick="closeSmartAddressModal()">Cancel</button>
+      <button
+        type="button"
+        id="smartcancel-submit-address-btn"
+        class="smartcancel-btn smartcancel-btn-primary"
+        onclick="confirmAddressUpdate()"
+      >
+        Save New Address
+      </button>
+    </div>
+  </div>
+</div>
+
 {% schema %}
 {
   "name": "SmartCancel Block",
