@@ -2,53 +2,41 @@
 {% if target_order == blank and checkout.order %}
   {% assign target_order = checkout.order %}
 {% endif %}
+
+{% if target_order == blank and customer and customer.orders.size > 0 %}
+  {% assign newest_eligible_ts = 0 %}
+  {% assign newest_any_ts = 0 %}
+  {% assign newest_eligible_order = blank %}
+  {% assign newest_any_order = blank %}
+
+  {% for o in customer.orders %}
+    {% assign o_ts = o.created_at | date: "%s" | plus: 0 %}
+    {% if o_ts >= newest_any_ts %}
+      {% assign newest_any_ts = o_ts %}
+      {% assign newest_any_order = o %}
+    {% endif %}
+    {% if o.cancelled != true and o.fulfillment_status != 'fulfilled' %}
+      {% if o_ts >= newest_eligible_ts %}
+        {% assign newest_eligible_ts = o_ts %}
+        {% assign newest_eligible_order = o %}
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+
+  {% if newest_eligible_order != blank %}
+    {% assign target_order = newest_eligible_order %}
+  {% elsif newest_any_order != blank %}
+    {% assign target_order = newest_any_order %}
+  {% endif %}
+{% endif %}
+
 {% if target_order == blank and customer.last_order %}
   {% assign target_order = customer.last_order %}
 {% endif %}
-{% if target_order == blank and customer.orders.first %}
-  {% assign target_order = customer.orders.first %}
-{% endif %}
 
-{% if target_order %}
-  <div
-    class="smartcancel-container"
-    data-order-id="{{ target_order.id }}"
-    data-order-name="{{ target_order.name }}"
-    data-customer-email="{{ target_order.email | default: customer.email }}"
-  >
-    <div class="smartcancel-header">
-      <h3 class="smartcancel-title">{{ block.settings.heading | default: "Need to make changes to your order?" }}</h3>
-      <div class="smartcancel-badge">
-        <span class="smartcancel-pulse"></span>
-        <span>Checking order eligibility for {{ target_order.name }}...</span>
-      </div>
-    </div>
-
-    <div class="smartcancel-actions">
-      <button
-        type="button"
-        id="smartcancel-open-address-btn"
-        class="smartcancel-btn"
-        onclick="openSmartAddressModal()"
-        style="display: none;"
-      >
-        ✏️ Edit Shipping Address
-      </button>
-
-      <button
-        type="button"
-        id="smartcancel-open-cancel-btn"
-        class="smartcancel-btn smartcancel-btn-cancel"
-        onclick="openSmartCancelModal()"
-        style="display: none;"
-      >
-        ❌ Cancel Order
-      </button>
-    </div>
-  </div>
-{% elsif request.design_mode %}
+{% if request.design_mode %}
   <!-- Theme Editor Live Preview -->
-  <div class="smartcancel-container" style="border: 2px dashed #008060; padding: 24px; border-radius: 12px; background: #f6fdf9; margin: 20px auto; max-width: 800px;">
+  <div class="smartcancel-container smartcancel-design-preview" data-block-type="embed" style="border: 2px dashed #008060; padding: 24px; border-radius: 12px; background: #f6fdf9; margin: 20px auto; max-width: 800px;">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
       <div>
         <h3 style="margin: 0; color: #008060; font-size: 18px;">🛡️ SmartCancel Self-Serve (Active)</h3>
@@ -56,7 +44,7 @@
       </div>
       <div style="display: inline-flex; align-items: center; gap: 6px; background: #e3f1df; color: #108043; padding: 6px 12px; border-radius: 20px; font-size: 13px; font-weight: 500;">
         <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #108043;"></span>
-        <span>60 minutes left to edit or cancel</span>
+        <span>Self-service active on customer orders</span>
       </div>
     </div>
     <div style="display: flex; gap: 12px; flex-wrap: wrap;">
@@ -78,20 +66,59 @@
       </button>
     </div>
     <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid #e1e3e5; font-size: 12px; color: #6d7175;">
-      💡 <em>Clicking either button opens the interactive modal preview. On real customer orders, this saves directly to Shopify.</em>
+      💡 <em>Theme Editor Preview: Clicking either button opens the interactive modal preview. On live customer orders, this updates Shopify directly.</em>
     </div>
   </div>
-{% elsif customer and customer.orders.size == 0 %}
-  <div class="smartcancel-container" style="padding: 16px 20px; border: 1px dashed #c9cccf; border-radius: 10px; background: #fafbfb; margin: 20px auto; max-width: 800px; text-align: center; color: #6d7175;">
-    <p style="margin: 0; font-size: 14px;">🛡️ <strong>SmartCancel:</strong> No active orders found to cancel or edit.</p>
+{% elsif target_order %}
+  <div
+    class="smartcancel-container"
+    data-block-type="embed"
+    data-order-id="{{ target_order.id }}"
+    data-order-name="{{ target_order.name }}"
+    data-customer-email="{{ target_order.email | default: customer.email }}"
+    data-customer-id="{{ customer.id }}"
+  >
+    <div class="smartcancel-header">
+      <h3 class="smartcancel-title">{{ block.settings.heading | default: "Need to make changes to your order?" }}</h3>
+      <div class="smartcancel-badge">
+        <span class="smartcancel-pulse"></span>
+        <span>Checking order eligibility for {{ target_order.name }}...</span>
+      </div>
+    </div>
+
+    <div class="smartcancel-actions">
+      <button
+        type="button"
+        class="smartcancel-btn smartcancel-open-address-btn"
+        onclick="openSmartAddressModal(this)"
+        style="display: none;"
+      >
+        ✏️ Edit Shipping Address
+      </button>
+
+      <button
+        type="button"
+        class="smartcancel-btn smartcancel-btn-cancel smartcancel-open-cancel-btn"
+        onclick="openSmartCancelModal(this)"
+        style="display: none;"
+      >
+        ❌ Cancel Order
+      </button>
+    </div>
+  </div>
+{% elsif customer and template.name == 'account' %}
+  <div class="smartcancel-container" data-block-type="embed" style="padding: 16px 20px; border: 1px dashed #c9cccf; border-radius: 10px; background: #fafbfb; margin: 20px auto; max-width: 800px; text-align: center; color: #6d7175;">
+    <p style="margin: 0; font-size: 14px;">🛡️ <strong>SmartCancel:</strong> No recent orders found to cancel or edit.</p>
   </div>
 {% else %}
   <!-- Dynamic Fallback for Order Status / Checkout pages -->
   <div
     class="smartcancel-container smartcancel-dynamic-container"
+    data-block-type="embed"
     data-order-id=""
     data-order-name=""
-    data-customer-email=""
+    data-customer-email="{{ customer.email }}"
+    data-customer-id="{{ customer.id }}"
     style="display: none;"
   >
     <div class="smartcancel-header">
@@ -105,9 +132,8 @@
     <div class="smartcancel-actions">
       <button
         type="button"
-        id="smartcancel-open-address-btn"
-        class="smartcancel-btn"
-        onclick="openSmartAddressModal()"
+        class="smartcancel-btn smartcancel-open-address-btn"
+        onclick="openSmartAddressModal(this)"
         style="display: none;"
       >
         ✏️ Edit Shipping Address
@@ -115,9 +141,8 @@
 
       <button
         type="button"
-        id="smartcancel-open-cancel-btn"
-        class="smartcancel-btn smartcancel-btn-cancel"
-        onclick="openSmartCancelModal()"
+        class="smartcancel-btn smartcancel-btn-cancel smartcancel-open-cancel-btn"
+        onclick="openSmartCancelModal(this)"
         style="display: none;"
       >
         ❌ Cancel Order
@@ -130,12 +155,12 @@
 <div id="smartcancel-cancel-modal" class="smartcancel-modal-overlay">
   <div class="smartcancel-modal">
     <div class="smartcancel-modal-header">
-      <h3 style="margin: 0; font-size: 18px;">Cancel Order {% if target_order %}{{ target_order.name }}{% elsif order %}{{ order.name }}{% else %}#1001 (Sample){% endif %}</h3>
+      <h3 id="smartcancel-cancel-modal-title" style="margin: 0; font-size: 18px;">Cancel Order {% if target_order %}{{ target_order.name }}{% else %}#1001 (Sample){% endif %}</h3>
       <button type="button" class="smartcancel-modal-close" onclick="closeSmartCancelModal()">&times;</button>
     </div>
 
     <!-- Optional Retention Offer -->
-    <div id="smartcancel-retention-banner" class="smartcancel-retention-banner" style="display: block;">
+    <div id="smartcancel-retention-banner" class="smartcancel-retention-banner" style="display: none;">
       <strong>Wait! Would you like to keep your order?</strong>
       <p style="margin: 6px 0 0; font-size: 13px;">Use this exclusive discount code on your next purchase:</p>
       <span id="smartcancel-retention-code" class="smartcancel-discount-pill">KEEP10</span>
@@ -177,38 +202,38 @@
 
     <div class="smartcancel-form-group">
       <label class="smartcancel-label">Full Name</label>
-      <input type="text" id="smartcancel-addr-name" class="smartcancel-input" placeholder="e.g. John Doe" value="John Doe">
+      <input type="text" id="smartcancel-addr-name" class="smartcancel-input" placeholder="e.g. John Doe" value="{% if request.design_mode %}John Doe{% endif %}">
     </div>
 
     <div class="smartcancel-form-group">
       <label class="smartcancel-label">Street Address</label>
-      <input type="text" id="smartcancel-addr-1" class="smartcancel-input" placeholder="123 Main St" value="123 Market St">
+      <input type="text" id="smartcancel-addr-1" class="smartcancel-input" placeholder="123 Main St" value="{% if request.design_mode %}123 Market St{% endif %}">
     </div>
 
     <div class="smartcancel-form-group">
       <label class="smartcancel-label">Apartment, suite, etc. (optional)</label>
-      <input type="text" id="smartcancel-addr-2" class="smartcancel-input" placeholder="Apt 4B" value="Suite 200">
+      <input type="text" id="smartcancel-addr-2" class="smartcancel-input" placeholder="Apt 4B" value="{% if request.design_mode %}Suite 200{% endif %}">
     </div>
 
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
       <div class="smartcancel-form-group">
         <label class="smartcancel-label">City</label>
-        <input type="text" id="smartcancel-addr-city" class="smartcancel-input" placeholder="City" value="San Francisco">
+        <input type="text" id="smartcancel-addr-city" class="smartcancel-input" placeholder="City" value="{% if request.design_mode %}San Francisco{% endif %}">
       </div>
       <div class="smartcancel-form-group">
         <label class="smartcancel-label">State / Province</label>
-        <input type="text" id="smartcancel-addr-province" class="smartcancel-input" placeholder="State / Province" value="CA">
+        <input type="text" id="smartcancel-addr-province" class="smartcancel-input" placeholder="State / Province" value="{% if request.design_mode %}CA{% endif %}">
       </div>
     </div>
 
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
       <div class="smartcancel-form-group">
         <label class="smartcancel-label">Postal / ZIP Code</label>
-        <input type="text" id="smartcancel-addr-zip" class="smartcancel-input" placeholder="10001" value="94105">
+        <input type="text" id="smartcancel-addr-zip" class="smartcancel-input" placeholder="10001" value="{% if request.design_mode %}94105{% endif %}">
       </div>
       <div class="smartcancel-form-group">
         <label class="smartcancel-label">Country</label>
-        <input type="text" id="smartcancel-addr-country" class="smartcancel-input" placeholder="United States" value="United States">
+        <input type="text" id="smartcancel-addr-country" class="smartcancel-input" placeholder="United States" value="{% if request.design_mode %}United States{% endif %}">
       </div>
     </div>
 

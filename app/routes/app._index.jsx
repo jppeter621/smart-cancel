@@ -1,6 +1,6 @@
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { useState, useCallback } from "react";
-import { useLoaderData, useSubmit, useNavigation, useNavigate } from "react-router";
+import { useLoaderData, useActionData, useSubmit, useNavigation, useNavigate } from "react-router";
 import {
   Page,
   Layout,
@@ -189,6 +189,7 @@ export const action = async ({ request }) => {
 
 export default function SmartCancelDashboard() {
   const { settings, actions, metrics } = useLoaderData();
+  const actionData = useActionData();
   const submit = useSubmit();
   const navigation = useNavigation();
   const navigate = useNavigate();
@@ -281,6 +282,15 @@ export default function SmartCancelDashboard() {
       </TitleBar>
 
       <BlockStack gap="500">
+        {actionData?.success && (
+          <Banner title="Settings Saved" tone="success">
+            <p>
+              Your self-service policy ({windowMinutes}-minute window) has been
+              saved and is active on your storefront immediately.
+            </p>
+          </Banner>
+        )}
+
         <Banner title="Self-Service Portal Active" tone="success">
           <p>
             SmartCancel empowers your customers to correct shipping addresses
@@ -508,15 +518,20 @@ export default function SmartCancelDashboard() {
                   </Text>
                   <Divider />
                   <Text as="p" variant="bodySm">
-                    <strong>1. Theme App Embed:</strong>
+                    <strong>1. Online Store Theme Embed:</strong>
                     <br />
-                    Turn on the <em>SmartCancel Self-Serve</em> App Embed under
-                    Online Store &gt; Themes &gt; Customize &gt; App embeds.
+                    Turn on <em>SmartCancel Self-Serve</em> under Online Store
+                    &gt; Themes &gt; Customize &gt; App embeds (and optionally
+                    add <em>SmartCancel Block</em> on Customer Order/Account
+                    templates).
                   </Text>
                   <Text as="p" variant="bodySm">
-                    <strong>2. App Block (Optional):</strong>
+                    <strong>2. New Customer Accounts &amp; Order Status:</strong>
                     <br />
-                    You can also add the <em>SmartCancel Block</em> section block directly to your Customer Account or Order template.
+                    Go to Settings &gt; Checkout &gt; Customize, and add the{" "}
+                    <em>SmartCancel Portal</em> block to both the{" "}
+                    <strong>Order status</strong> and <strong>Profile</strong>{" "}
+                    pages.
                   </Text>
                   <Text as="p" variant="bodySm">
                     <strong>3. Instant Protection:</strong>

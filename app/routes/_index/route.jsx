@@ -27,9 +27,10 @@ export default function App() {
   return (
     <div className={styles.index}>
       <div className={styles.content}>
-        <h1 className={styles.heading}>A short heading about [your app]</h1>
+        <h1 className={styles.heading}>SmartCancel — Self-Serve Order Edit &amp; Cancel</h1>
         <p className={styles.text}>
-          A tagline about [your app] that describes your value proposition.
+          Empower your Shopify customers to cancel accidental orders and correct
+          shipping addresses within a configurable time lock before fulfillment.
         </p>
         {showForm && (
           <Form className={styles.form} method="post">
@@ -39,22 +40,25 @@ export default function App() {
               <span>{errors?.shop ?? "e.g: my-shop-domain.myshopify.com"}</span>
             </label>
             <button className={styles.button} type="submit">
-              Log in
+              Open App in Shopify Admin
             </button>
           </Form>
         )}
         <ul className={styles.list}>
           <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
+            <strong>Self-Service Address Correction</strong>. Customers can fix
+            typos or apartment numbers before shipment, reducing return-to-sender
+            fees.
           </li>
           <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
+            <strong>Automated Order Cancellation &amp; Restock</strong>.
+            Instant order cancellation, inventory restocking, and refunds via
+            Shopify Admin API.
           </li>
           <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
+            <strong>Time-Lock &amp; Fulfillment Safeguards</strong>. Enforces
+            your exact edit window (15m to 24h) and locks fulfilled orders
+            automatically.
           </li>
         </ul>
       </div>

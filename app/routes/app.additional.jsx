@@ -58,8 +58,11 @@ export default function InsightsAndHelpPage() {
                   Storefront Setup in 2 Minutes
                 </Text>
                 <Text as="p" variant="bodyMd">
-                  Follow these simple steps to activate the self-service button
-                  on your store:
+                  Enable SmartCancel across both Classic Online Store themes and
+                  New Customer Accounts / Order Status pages:
+                </Text>
+                <Text as="h3" variant="headingSm">
+                  A. Online Store Theme (App Embed &amp; Section Block)
                 </Text>
                 <List type="number">
                   <List.Item>
@@ -70,16 +73,39 @@ export default function InsightsAndHelpPage() {
                     .
                   </List.Item>
                   <List.Item>
-                    In the left sidebar, click the <strong>App embeds</strong> tab (third icon from top).
+                    In the left sidebar, click <strong>App embeds</strong> and
+                    toggle <strong>SmartCancel Self-Serve</strong>{" "}
+                    <strong>ON</strong>.
                   </List.Item>
                   <List.Item>
-                    Locate <strong>SmartCancel Self-Serve</strong> and toggle it <strong>ON</strong>.
+                    (Optional) On your Classic Customer Account or Order
+                    template, click <strong>Add block</strong> and select{" "}
+                    <strong>SmartCancel Block</strong>, then click{" "}
+                    <strong>Save</strong>.
+                  </List.Item>
+                </List>
+                <Text as="h3" variant="headingSm">
+                  B. Order Status &amp; Customer Profile (Checkout &amp; Customer Accounts)
+                </Text>
+                <List type="number">
+                  <List.Item>
+                    Go to{" "}
+                    <strong>
+                      Shopify Admin &gt; Settings &gt; Checkout &gt; Customize
+                    </strong>
+                    .
                   </List.Item>
                   <List.Item>
-                    (Optional) If you use custom sections on your Customer Account / Order pages, you can also click <strong>Add block</strong> and select <strong>SmartCancel Block</strong>.
+                    Select <strong>Order status</strong> from the top page
+                    selector, open <strong>Apps</strong>, add{" "}
+                    <strong>SmartCancel Portal</strong>, and click{" "}
+                    <strong>Save</strong>.
                   </List.Item>
                   <List.Item>
-                    Click <strong>Save</strong> in the top right. SmartCancel will now automatically appear on your customer profile and order status pages!
+                    Switch the top page selector to <strong>Profile</strong>,
+                    open <strong>Apps</strong>, add{" "}
+                    <strong>SmartCancel Portal</strong>, and click{" "}
+                    <strong>Save</strong>.
                   </List.Item>
                 </List>
               </BlockStack>

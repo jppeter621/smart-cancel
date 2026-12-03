@@ -1,95 +1,108 @@
 import '@shopify/ui-extensions/preact';
-import { render } from "preact";
-import { useState } from "preact/hooks";
+import { render } from 'preact';
+import { useState, useEffect, useCallback } from 'preact/hooks';
+import {
+  useOrder,
+  useSessionToken,
+  useExtensionEditor,
+} from '@shopify/ui-extensions/customer-account/preact';
+import { callPortalApi, OrderSelfServePanel } from './OrderSelfServePanel.jsx';
 
 export default async () => {
   render(<OrderStatusBlock />, document.body);
 };
 
+function buildEditorSampleOrder(order) {
+  return {
+    orderId: order?.id || 'preview',
+    orderName: order?.name || '#1001',
+    eligibleForCancel: true,
+    eligibleForAddressEdit: true,
+    remainingMinutes: 60,
+    windowMinutes: 60,
+    reasons: [
+      'Ordered by mistake',
+      'Changed my mind',
+      'Wrong shipping address',
+      'Other',
+    ],
+    shippingAddress: {
+      name: 'Customer Preview',
+      address1: '123 Market St',
+      address2: '',
+      city: 'San Francisco',
+      province: 'CA',
+      zip: '94105',
+      country: 'United States',
+    },
+    retentionOffer: { enabled: false },
+  };
+}
+
 function OrderStatusBlock() {
-  const [isCancelled, setIsCancelled] = useState(false);
-  const [showAddressForm, setShowAddressForm] = useState(false);
-  const [address, setAddress] = useState({
-    address1: "151 O'Connor St",
-    city: "Ottawa",
-    zip: "K2P 2L8",
-  });
-  const [notice, setNotice] = useState("");
+  const order = useOrder();
+  const sessionToken = useSessionToken();
+  const editor = useExtensionEditor();
 
-  const handleCancelOrder = () => {
-    setIsCancelled(true);
-  };
+  const [loading, setLoading] = useState(true);
+  const [eligibility, setEligibility] = useState(null);
+  const [error, setError] = useState('');
 
-  const handleSaveAddress = () => {
-    setShowAddressForm(false);
-    setNotice("Shipping address updated successfully!");
-  };
+  const loadEligibility = useCallback(async () => {
+    if (!order?.id) {
+      if (editor) {
+        setEligibility(buildEditorSampleOrder(order));
+      }
+      setLoading(false);
+      return;
+    }
 
-  if (isCancelled) {
-    return (
-      <s-banner tone="info" heading="Order Cancelled">
-        <s-text>
-          This order has been cancelled and queued for refund via SmartCancel.
-        </s-text>
-      </s-banner>
-    );
-  }
+    setLoading(true);
+    setError('');
+    try {
+      const data = await callPortalApi(
+        sessionToken,
+        `/api/customer-account/eligibility?order_id=${encodeURIComponent(order.id)}`
+      );
+      setEligibility(data);
+    } catch (err) {
+      if (editor) {
+        setEligibility(buildEditorSampleOrder(order));
+      } else {
+        setError(err?.message || 'Unable to verify order self-service eligibility.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [order?.id, sessionToken, editor]);
+
+  useEffect(() => {
+    loadEligibility();
+  }, [loadEligibility]);
 
   return (
-    <s-card>
-      <s-stack direction="block" gap="base">
-        <s-stack direction="inline" gap="base">
-          <s-heading>🛡️ SmartCancel Self-Serve</s-heading>
+    <s-section heading="SmartCancel Order Self-Serve">
+      {loading ? (
+        <s-stack direction="inline" gap="small" alignItems="center">
+          <s-spinner size="small" accessibilityLabel="Checking order eligibility" />
+          <s-text color="subdued">Checking self-service eligibility...</s-text>
         </s-stack>
-
-        <s-banner tone="success">
-          <s-text>⏱️ 60 minutes left to edit delivery address or cancel this order.</s-text>
+      ) : error ? (
+        <s-banner tone="warning">
+          <s-text>{error}</s-text>
         </s-banner>
-
-        {notice ? (
-          <s-banner tone="info">
-            <s-text>{notice}</s-text>
-          </s-banner>
-        ) : null}
-
-        {showAddressForm ? (
-          <s-stack direction="block" gap="tight">
-            <s-text color="subdued">Edit your delivery address below:</s-text>
-            <s-text-field
-              label="Street Address"
-              value={address.address1}
-              onInput={(e) => setAddress({ ...address, address1: e.target.value })}
-            />
-            <s-text-field
-              label="City"
-              value={address.city}
-              onInput={(e) => setAddress({ ...address, city: e.target.value })}
-            />
-            <s-text-field
-              label="Postal Code"
-              value={address.zip}
-              onInput={(e) => setAddress({ ...address, zip: e.target.value })}
-            />
-            <s-stack direction="inline" gap="base">
-              <s-button kind="primary" onClick={handleSaveAddress}>
-                Save Address
-              </s-button>
-              <s-button kind="secondary" onClick={() => setShowAddressForm(false)}>
-                Cancel
-              </s-button>
-            </s-stack>
-          </s-stack>
-        ) : (
-          <s-stack direction="inline" gap="base">
-            <s-button kind="secondary" onClick={() => setShowAddressForm(true)}>
-              ✏️ Edit Shipping Address
-            </s-button>
-            <s-button kind="primary" onClick={handleCancelOrder}>
-              ❌ Cancel Order
-            </s-button>
-          </s-stack>
-        )}
-      </s-stack>
-    </s-card>
+      ) : eligibility ? (
+        <OrderSelfServePanel
+          orderData={eligibility}
+          sessionTokenApi={sessionToken}
+          isPreview={Boolean(editor) && (!order?.id || eligibility.orderId === 'preview')}
+          onOrderUpdated={loadEligibility}
+        />
+      ) : (
+        <s-banner tone="info">
+          <s-text>Order details are loading. Refresh if this persists.</s-text>
+        </s-banner>
+      )}
+    </s-section>
   );
 }

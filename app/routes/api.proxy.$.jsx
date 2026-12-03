@@ -1,10 +1,19 @@
 import { authenticate } from "../shopify.server";
-import db from "../db.server";
+import {
+  buildOrderEligibility,
+  cancelOrderAction,
+  fetchCustomerRecentOrders,
+  fetchOrderForCustomer,
+  getOrCreateShopSettings,
+  updateAddressAction,
+} from "../services/order-portal.server";
 
-// Helper to format numeric or GID order ID
-function toOrderGid(id) {
-  if (id.startsWith("gid://shopify/Order/")) return id;
-  return `gid://shopify/Order/${id}`;
+function toCustomerGid(id) {
+  if (!id) return null;
+  const str = String(id).trim();
+  if (!str) return null;
+  if (str.startsWith("gid://shopify/Customer/")) return str;
+  return `gid://shopify/Customer/${str}`;
 }
 
 export const loader = async ({ request }) => {
@@ -21,133 +30,49 @@ export const loader = async ({ request }) => {
   }
 
   const shop = session.shop;
+  const settings = await getOrCreateShopSettings(shop);
+  const loggedInCustomerGid = toCustomerGid(
+    url.searchParams.get("logged_in_customer_id")
+  );
 
   // Endpoint: /api/proxy/eligibility
   if (path.endsWith("/eligibility")) {
     const rawOrderId = url.searchParams.get("order_id");
     if (!rawOrderId) {
-      return Response.json({ error: "Missing order_id parameter" }, { status: 400 });
+      return Response.json(
+        { error: "Missing order_id parameter" },
+        { status: 400 }
+      );
     }
 
-    const orderGid = toOrderGid(rawOrderId);
-
-    // Get merchant settings for this shop
-    let settings = await db.cancelSettings.findUnique({ where: { shop } });
-    if (!settings) {
-      settings = await db.cancelSettings.create({
-        data: {
-          shop,
-          cancellationWindowMinutes: 60,
-          allowCancellation: true,
-          allowAddressEdit: true,
-          autoRestock: true,
-          autoRefund: true,
-        },
-      });
+    const fetched = await fetchOrderForCustomer(admin, rawOrderId);
+    if (fetched.error) {
+      return Response.json(
+        { error: fetched.error },
+        { status: fetched.status }
+      );
     }
 
-    // Query Shopify Admin API for order details
-    const orderResponse = await admin.graphql(
-      `#graphql
-      query getOrderDetails($id: ID!) {
-        order(id: $id) {
-          id
-          name
-          createdAt
-          cancelledAt
-          cancelReason
-          displayFinancialStatus
-          displayFulfillmentStatus
-          shippingAddress {
-            address1
-            address2
-            city
-            province
-            provinceCode
-            zip
-            country
-            countryCodeV2
-            name
-            phone
-          }
-        }
-      }`,
-      { variables: { id: orderGid } }
+    return Response.json(buildOrderEligibility(fetched.order, settings));
+  }
+
+  // Endpoint: /api/proxy/customer-orders
+  if (path.endsWith("/customer-orders")) {
+    if (!loggedInCustomerGid) {
+      return Response.json({ orders: [] });
+    }
+    const result = await fetchCustomerRecentOrders(
+      admin,
+      settings,
+      loggedInCustomerGid
     );
-
-    const orderData = await orderResponse.json();
-    const order = orderData?.data?.order;
-
-    if (!order) {
-      return Response.json({ error: "Order not found" }, { status: 404 });
+    if (result.error) {
+      return Response.json(
+        { error: result.error },
+        { status: result.status }
+      );
     }
-
-    const orderCreatedAt = new Date(order.createdAt).getTime();
-    const now = Date.now();
-    const minutesElapsed = Math.floor((now - orderCreatedAt) / 60000);
-    const windowMinutes = settings.cancellationWindowMinutes;
-    const remainingMinutes = Math.max(0, windowMinutes - minutesElapsed);
-    const isWindowExpired = remainingMinutes <= 0;
-
-    const isFulfilled =
-      order.displayFulfillmentStatus === "FULFILLED" ||
-      order.displayFulfillmentStatus === "IN_TRANSIT" ||
-      order.displayFulfillmentStatus === "OUT_FOR_DELIVERY";
-
-    const isAlreadyCancelled = Boolean(order.cancelledAt);
-
-    let cancelDisabledReason = null;
-    if (isAlreadyCancelled) {
-      cancelDisabledReason = "This order has already been cancelled.";
-    } else if (isFulfilled) {
-      cancelDisabledReason =
-        "This order has already been fulfilled and cannot be cancelled online.";
-    } else if (isWindowExpired) {
-      cancelDisabledReason = `The self-service cancellation window (${windowMinutes} minutes) has expired.`;
-    } else if (!settings.allowCancellation) {
-      cancelDisabledReason =
-        "Self-service order cancellation is currently disabled by the store.";
-    }
-
-    let addressEditDisabledReason = null;
-    if (isAlreadyCancelled) {
-      addressEditDisabledReason = "Cannot edit address for a cancelled order.";
-    } else if (isFulfilled) {
-      addressEditDisabledReason = "This order has already been fulfilled.";
-    } else if (isWindowExpired) {
-      addressEditDisabledReason = `The address correction window (${windowMinutes} minutes) has expired.`;
-    } else if (!settings.allowAddressEdit) {
-      addressEditDisabledReason = "Address editing is currently disabled by the store.";
-    }
-
-    const eligibleForCancel = !cancelDisabledReason;
-    const eligibleForAddressEdit = !addressEditDisabledReason;
-
-    const reasonsList = settings.reasonOptions
-      .split(",")
-      .map((r) => r.trim())
-      .filter(Boolean);
-
-    return Response.json({
-      orderId: order.id,
-      orderName: order.name,
-      eligibleForCancel,
-      cancelDisabledReason,
-      eligibleForAddressEdit,
-      addressEditDisabledReason,
-      remainingMinutes,
-      windowMinutes,
-      isWindowExpired,
-      reasons: reasonsList,
-      shippingAddress: order.shippingAddress,
-      retentionOffer: settings.retentionDiscountEnabled
-        ? {
-            enabled: true,
-            code: settings.retentionDiscountCode,
-            percent: settings.retentionDiscountPercent,
-          }
-        : { enabled: false },
-    });
+    return Response.json(result);
   }
 
   return Response.json({ error: "Unknown endpoint" }, { status: 404 });
@@ -167,206 +92,36 @@ export const action = async ({ request }) => {
   }
 
   const shop = session.shop;
+  const settings = await getOrCreateShopSettings(shop);
 
   let body;
   try {
     const text = await request.text();
     body = text ? JSON.parse(text) : {};
-  } catch (e) {
+  } catch {
     return Response.json({ error: "Invalid JSON payload" }, { status: 400 });
   }
 
   // 1. Cancel Order Action
   if (path.endsWith("/cancel")) {
-    const { orderId, reason, customerEmail } = body;
-    if (!orderId) {
-      return Response.json({ error: "Missing required orderId" }, { status: 400 });
-    }
-
-    const orderGid = toOrderGid(orderId);
-
-    // Verify settings & usage limit
-    const settings = await db.cancelSettings.findUnique({ where: { shop } });
-    if (
-      settings &&
-      settings.plan === "FREE" &&
-      settings.monthlyActionsCount >= settings.monthlyActionsLimit
-    ) {
-      return Response.json(
-        {
-          error:
-            "Monthly free action quota reached for store. Please contact support.",
-        },
-        { status: 429 }
-      );
-    }
-
-    // Call Shopify orderCancel mutation
-    const shopifyReason = "CUSTOMER";
-
-    const cancelResponse = await admin.graphql(
-      `#graphql
-      mutation cancelOrder($orderId: ID!, $reason: OrderCancelReason!, $refund: Boolean!, $restock: Boolean!) {
-        orderCancel(orderId: $orderId, reason: $reason, refund: $refund, restock: $restock) {
-          job {
-            id
-          }
-          orderCancelUserErrors {
-            field
-            message
-          }
-        }
-      }`,
-      {
-        variables: {
-          orderId: orderGid,
-          reason: shopifyReason,
-          refund: settings ? settings.autoRefund : true,
-          restock: settings ? settings.autoRestock : true,
-        },
-      }
-    );
-
-    const cancelData = await cancelResponse.json();
-    const userErrors =
-      cancelData?.data?.orderCancel?.orderCancelUserErrors || [];
-
-    if (userErrors.length > 0) {
-      const errMessage = userErrors.map((e) => e.message).join(", ");
-      await db.cancelAction.create({
-        data: {
-          shop,
-          orderId: orderGid,
-          orderName: body.orderName || orderGid,
-          customerEmail: customerEmail || null,
-          actionType: "CANCEL",
-          reason: reason || "Customer requested",
-          status: "FAILED",
-          errorMessage: errMessage,
-        },
-      });
-
-      return Response.json({ success: false, error: errMessage }, { status: 400 });
-    }
-
-    // Success: Record audit log and increment monthly counter
-    await db.cancelAction.create({
-      data: {
-        shop,
-        orderId: orderGid,
-        orderName: body.orderName || orderGid,
-        customerEmail: customerEmail || null,
-        actionType: "CANCEL",
-        reason: reason || "Customer self-serve cancel",
-        status: "SUCCESS",
-      },
+    const result = await cancelOrderAction(admin, shop, settings, {
+      orderId: body.orderId,
+      orderName: body.orderName,
+      customerEmail: body.customerEmail,
+      reason: body.reason,
     });
-
-    if (settings) {
-      await db.cancelSettings.update({
-        where: { shop },
-        data: { monthlyActionsCount: { increment: 1 } },
-      });
-    }
-
-    return Response.json({
-      success: true,
-      message: "Order successfully cancelled and processed.",
-    });
+    return Response.json(result, { status: result.status });
   }
 
   // 2. Edit Shipping Address Action
   if (path.endsWith("/edit-address")) {
-    const { orderId, shippingAddress, customerEmail, orderName } = body;
-    if (!orderId || !shippingAddress) {
-      return Response.json(
-        { error: "Missing orderId or shippingAddress" },
-        { status: 400 }
-      );
-    }
-
-    const orderGid = toOrderGid(orderId);
-
-    const updateResponse = await admin.graphql(
-      `#graphql
-      mutation updateOrderShippingAddress($input: OrderInput!) {
-        orderUpdate(input: $input) {
-          order {
-            id
-            shippingAddress {
-              address1
-              address2
-              city
-              province
-              zip
-              country
-            }
-          }
-          userErrors {
-            field
-            message
-          }
-        }
-      }`,
-      {
-        variables: {
-          input: {
-            id: orderGid,
-            shippingAddress: {
-              address1: shippingAddress.address1,
-              address2: shippingAddress.address2 || "",
-              city: shippingAddress.city,
-              province: shippingAddress.province || "",
-              zip: shippingAddress.zip,
-              country: shippingAddress.country || "",
-              firstName: shippingAddress.firstName || "",
-              lastName: shippingAddress.lastName || "",
-              phone: shippingAddress.phone || "",
-            },
-          },
-        },
-      }
-    );
-
-    const updateData = await updateResponse.json();
-    const userErrors = updateData?.data?.orderUpdate?.userErrors || [];
-
-    if (userErrors.length > 0) {
-      const errMessage = userErrors.map((e) => e.message).join(", ");
-      await db.cancelAction.create({
-        data: {
-          shop,
-          orderId: orderGid,
-          orderName: orderName || orderGid,
-          customerEmail: customerEmail || null,
-          actionType: "EDIT_ADDRESS",
-          status: "FAILED",
-          errorMessage: errMessage,
-          details: JSON.stringify(shippingAddress),
-        },
-      });
-
-      return Response.json({ success: false, error: errMessage }, { status: 400 });
-    }
-
-    // Success: Record audit log
-    await db.cancelAction.create({
-      data: {
-        shop,
-        orderId: orderGid,
-        orderName: orderName || orderGid,
-        customerEmail: customerEmail || null,
-        actionType: "EDIT_ADDRESS",
-        status: "SUCCESS",
-        details: JSON.stringify(shippingAddress),
-      },
+    const result = await updateAddressAction(admin, shop, settings, {
+      orderId: body.orderId,
+      orderName: body.orderName,
+      customerEmail: body.customerEmail,
+      shippingAddress: body.shippingAddress,
     });
-
-    return Response.json({
-      success: true,
-      message: "Shipping address updated successfully.",
-      shippingAddress: updateData?.data?.orderUpdate?.order?.shippingAddress,
-    });
+    return Response.json(result, { status: result.status });
   }
 
   return Response.json({ error: "Unknown action endpoint" }, { status: 404 });
