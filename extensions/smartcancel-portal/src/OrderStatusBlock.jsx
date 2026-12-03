@@ -49,7 +49,8 @@ function OrderStatusBlock() {
   const [isEditorSample, setIsEditorSample] = useState(false);
   const [error, setError] = useState('');
 
-  const loadEligibility = useCallback(async () => {
+  const loadEligibility = useCallback(async (opts = {}) => {
+    const silent = Boolean(opts?.silent);
     if (!order?.id) {
       if (editor) {
         setEligibility(buildEditorSampleOrder(order));
@@ -59,7 +60,7 @@ function OrderStatusBlock() {
       return;
     }
 
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError('');
     try {
       const data = await callPortalApi(
@@ -72,11 +73,11 @@ function OrderStatusBlock() {
       if (editor) {
         setEligibility(buildEditorSampleOrder(order));
         setIsEditorSample(true);
-      } else {
+      } else if (!silent) {
         setError(err?.message || 'Unable to verify order self-service eligibility.');
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [order?.id, sessionToken, editor]);
 

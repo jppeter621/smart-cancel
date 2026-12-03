@@ -284,6 +284,7 @@ export async function cancelOrderAction(
       orderCancel(orderId: $orderId, reason: $reason, refund: $refund, restock: $restock) {
         job {
           id
+          done
         }
         orderCancelUserErrors {
           field
@@ -302,7 +303,31 @@ export async function cancelOrderAction(
   );
 
   const cancelData = await cancelResponse.json();
+  const cancelJob = cancelData?.data?.orderCancel?.job;
   const userErrors = cancelData?.data?.orderCancel?.orderCancelUserErrors || [];
+
+  // Wait briefly for Shopify's async orderCancel job to complete so subsequent reloads see cancelledAt
+  if (userErrors.length === 0 && cancelJob?.id && !cancelJob.done) {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      try {
+        const jobRes = await admin.graphql(
+          `#graphql
+          query checkCancelJob($id: ID!) {
+            job(id: $id) {
+              id
+              done
+            }
+          }`,
+          { variables: { id: cancelJob.id } }
+        );
+        const jobJson = await jobRes.json();
+        if (jobJson?.data?.job?.done) break;
+      } catch {
+        break;
+      }
+    }
+  }
 
   if (userErrors.length > 0) {
     const errMessage = userErrors.map((e) => e.message).join(", ");

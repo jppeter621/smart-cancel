@@ -48,6 +48,7 @@ export function OrderSelfServePanel({
 }) {
   const [mode, setMode] = useState('idle'); // 'idle' | 'edit' | 'cancel'
   const [submitting, setSubmitting] = useState(false);
+  const [cancelledLocally, setCancelledLocally] = useState(false);
   const [notice, setNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [selectedReason, setSelectedReason] = useState(
@@ -66,6 +67,10 @@ export function OrderSelfServePanel({
     zip: orderData.shippingAddress?.zip || '',
     country: orderData.shippingAddress?.country || '',
   });
+
+  useEffect(() => {
+    setCancelledLocally(false);
+  }, [orderData.orderId]);
 
   useEffect(() => {
     setAddress({
@@ -117,7 +122,7 @@ export function OrderSelfServePanel({
       );
       setMode('idle');
       setNotice(res.message || 'Shipping address updated successfully.');
-      if (onOrderUpdated) await onOrderUpdated();
+      if (onOrderUpdated) await onOrderUpdated({ silent: true });
     } catch (err) {
       setErrorMsg(err?.message || 'Unable to update shipping address.');
     } finally {
@@ -131,6 +136,7 @@ export function OrderSelfServePanel({
 
     if (isPreview) {
       setMode('idle');
+      setCancelledLocally(true);
       setNotice('Preview: Order cancelled and queued for refund.');
       return;
     }
@@ -150,14 +156,30 @@ export function OrderSelfServePanel({
         }
       );
       setMode('idle');
+      setCancelledLocally(true);
       setNotice(res.message || 'Your order has been cancelled and queued for refund.');
-      if (onOrderUpdated) await onOrderUpdated();
+      if (onOrderUpdated) await onOrderUpdated({ silent: true });
     } catch (err) {
       setErrorMsg(err?.message || 'Unable to cancel order.');
     } finally {
       setSubmitting(false);
     }
   };
+
+  if (cancelledLocally || orderData.isAlreadyCancelled) {
+    return (
+      <s-box padding="base" border="base" borderRadius="base">
+        <s-stack direction="block" gap="small">
+          <s-heading>Order {orderData.orderName || ''}</s-heading>
+          <s-banner tone="success" heading="Order Cancelled">
+            <s-text>
+              {notice || 'This order has been cancelled and queued for refund.'}
+            </s-text>
+          </s-banner>
+        </s-stack>
+      </s-box>
+    );
+  }
 
   const eligibleEither =
     orderData.eligibleForCancel || orderData.eligibleForAddressEdit;

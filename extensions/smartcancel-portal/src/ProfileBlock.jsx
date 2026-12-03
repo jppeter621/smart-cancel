@@ -46,14 +46,15 @@ function ProfileBlock() {
   const [orders, setOrders] = useState([]);
   const [error, setError] = useState('');
 
-  const loadOrders = useCallback(async () => {
+  const loadOrders = useCallback(async (opts = {}) => {
+    const silent = Boolean(opts?.silent);
     if (!customer?.id && editor) {
       setOrders([EDITOR_SAMPLE_ORDER]);
       setLoading(false);
       return;
     }
 
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError('');
     try {
       const data = await callPortalApi(
@@ -69,11 +70,11 @@ function ProfileBlock() {
     } catch (err) {
       if (editor) {
         setOrders([EDITOR_SAMPLE_ORDER]);
-      } else {
+      } else if (!silent) {
         setError(err?.message || 'Unable to load recent orders.');
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [customer?.id, sessionToken, editor]);
 
